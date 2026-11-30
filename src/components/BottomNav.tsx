@@ -22,7 +22,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ currentTab, onNavigate, ki
 
   return (
     <nav
-      className="fixed bottom-0 w-full z-40 bg-[#ffffff]/95 backdrop-blur-xl shadow-[0_-4px_24px_rgba(20,43,74,0.06)] border-t border-[#e2e8f0]/80"
+      className="fixed bottom-0 w-full z-40 bg-white/78 backdrop-blur-xl shadow-[0_-8px_28px_rgba(20,43,74,0.1)] border-t border-white/90 pb-[env(safe-area-inset-bottom)]"
       aria-label="Navigasi Utama"
     >
       <div className="flex items-center justify-around h-20 px-2 max-w-lg mx-auto">

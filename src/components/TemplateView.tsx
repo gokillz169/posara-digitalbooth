@@ -45,7 +45,7 @@ export const TemplateView: React.FC<TemplateViewProps> = ({
   });
 
   return (
-    <div className="flex flex-col w-full pb-40 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="flex flex-col w-full pb-40 max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-10">
       {/* Header Section (Clean Editorial Hierarchy, Zero Pill/Pulse Slop) */}
       <div className="pt-2 pb-5 border-b border-[#e2e8f0]">
         <div className="flex items-center justify-between mb-2">
@@ -127,7 +127,7 @@ export const TemplateView: React.FC<TemplateViewProps> = ({
                 });
               }}
               aria-pressed={isSelected}
-              className={`relative w-full flex flex-col items-stretch justify-between p-2.5 rounded-2xl bg-[#ffffff] border text-left transition-all cursor-pointer group ${
+              className={`interactive-card relative w-full flex flex-col items-stretch justify-between p-2.5 rounded-2xl bg-white/90 border text-left cursor-pointer group ${
                 isLocked
                   ? 'border-[#e2e8f0] opacity-90 hover:border-[#142b4a]/40'
                   : isSelected

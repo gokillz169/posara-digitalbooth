@@ -41,15 +41,70 @@
 }
 
 @layer base {
-  html, body {
+  html {
+    background: #f6f8fc;
+    scroll-behavior: smooth;
+  }
+
+  body {
     width: 100%;
     margin: 0;
     padding: 0;
     min-height: 100%;
     font-family: var(--font-body);
     color: var(--color-on-surface);
-    background-color: var(--color-surface);
+    background:
+      radial-gradient(circle at 12% 8%, rgba(213, 228, 248, 0.72), transparent 28rem),
+      radial-gradient(circle at 88% 22%, rgba(230, 223, 251, 0.52), transparent 26rem),
+      #f6f8fc;
   }
+
+  button, a, input, textarea, select {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 3px solid rgba(20, 43, 74, 0.28);
+    outline-offset: 3px;
+  } 
+
+  ::selection {
+    background: #d5e4f8;
+    color: #001632;
+  } 
+
+  .app-surface {
+    background-image:
+      linear-gradient(rgba(20, 43, 74, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(20, 43, 74, 0.035) 1px, transparent 1px);
+    background-size: 32px 32px;
+  } 
+
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.78);
+    border: 1px solid rgba(196, 198, 206, 0.65);
+    box-shadow: 0 16px 40px rgba(20, 43, 74, 0.07);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  } 
+
+  .interactive-card {
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease;
+  }
+
+  .interactive-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px rgba(20, 43, 74, 0.11);
+    border-color: rgba(20, 43, 74, 0.28);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  } 
   
   .font-headline {
     font-family: var(--font-headline);

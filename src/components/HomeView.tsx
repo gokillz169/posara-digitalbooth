@@ -42,9 +42,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   return (
     <div className="flex flex-col w-full pb-28">
       {/* Hero Section */}
-      <section className="px-4 sm:px-6 pt-4 pb-8 flex flex-col items-center text-center max-w-xl mx-auto">
+      <section className="px-4 sm:px-6 pt-8 pb-12 max-w-[1440px] mx-auto w-full grid lg:grid-cols-[minmax(0,0.9fr)_minmax(420px,0.95fr)] gap-10 lg:gap-16 items-center text-left">
         {/* Pill Badge */}
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#e6dffb] text-[#142b4a] shadow-sm mb-3">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/75 border border-[#e6dffb] text-[#142b4a] shadow-sm mb-3">
           <span className="material-symbols-outlined text-[16px] text-[#142b4a]" style={{ fontVariationSettings: "'FILL' 1" }}>
             auto_awesome
           </span>
@@ -54,17 +54,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Headline */}
-        <h1 className="font-headline text-[32px] sm:text-[42px] leading-tight text-[#001632] font-black tracking-tight mb-2.5">
+        <h1 className="font-headline text-[36px] sm:text-[52px] lg:text-[64px] leading-[1.02] text-[#001632] font-black tracking-tight mb-4 max-w-2xl">
           Abadikan Momen, Ciptakan Ceritamu.
         </h1>
 
         {/* Subtitle / Deskripsi */}
-        <p className="text-[14px] sm:text-[16px] text-[#516070] max-w-md mb-6 leading-relaxed">
+        <p className="text-[15px] sm:text-[17px] text-[#516070] max-w-xl mb-7 leading-relaxed">
           Photobooth online praktis tanpa instal aplikasi. Pilih template estetik, ambil foto langsung dari kamera HP atau webcam, dan simpan photo strip instan.
         </p>
 
         {/* Action CTAs */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-sm mb-8">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full max-w-lg mb-2">
           <button
             onClick={() => onNavigate('photobooth-kamera')}
             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#142b4a] hover:bg-[#001632] text-white font-bold text-[15px] px-6 py-3.5 rounded-xl shadow-[0_8px_20px_rgba(20,43,74,0.18)] active:translate-y-[1px] transition-all cursor-pointer"
@@ -82,7 +82,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
 
         {/* Visual Hero Preview ("THE SNAP EXPRESS" Vintage Ticket Mockup) */}
-        <div className="relative w-full max-w-xs mx-auto pt-4 pb-4">
+        <div className="relative w-full max-w-md mx-auto pt-4 pb-4 lg:pt-0">
           {/* Ambient Lighting Blurs */}
           <div className="absolute -top-3 -left-3 w-32 h-32 bg-[#e6dffb] rounded-full filter blur-2xl opacity-70 pointer-events-none"></div>
           <div className="absolute -bottom-2 -right-3 w-36 h-36 bg-[#d5e4f8] rounded-full filter blur-2xl opacity-80 pointer-events-none"></div>
@@ -227,7 +227,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </section>
 
       {/* Template Showcase Section */}
-      <section className="mt-4 px-4 sm:px-6 max-w-4xl mx-auto w-full">
+      <section className="mt-4 px-4 sm:px-6 max-w-[1440px] mx-auto w-full">
         <div className="flex items-end justify-between mb-3">
           <div>
             <span className="text-[11px] font-bold text-[#516070] uppercase tracking-wider block mb-0.5">
@@ -253,7 +253,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             return (
               <div
                 key={template.id}
-                className="min-w-[225px] max-w-[240px] bg-[#ffffff] rounded-2xl p-4 border border-[#e2e8f0] shadow-sm flex flex-col justify-between snap-start hover:shadow-md transition-shadow relative"
+                className="interactive-card min-w-[225px] max-w-[240px] bg-white/90 rounded-2xl p-4 border border-[#e2e8f0] shadow-sm flex flex-col justify-between snap-start relative"
               >
                 <div>
                   <div className="mb-3 relative pt-1">
@@ -462,7 +462,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Footer */}
       <footer className="mt-10 px-4 sm:px-6 pt-6 border-t border-[#e2e8f0] flex flex-col items-center text-center max-w-4xl mx-auto w-full">
         <div className="flex items-center gap-2 mb-2 text-[#142b4a]">
-          <span className="material-symbols-outlined text-[18px]">photo_camera</span>
+          <img src="/posara-logo.svg" alt="POSARA Logo" className="w-5 h-5 object-contain" />
           <span className="font-headline text-[15px] font-black tracking-tight">POSARA BOOTH</span>
         </div>
         <p className="text-[12px] text-[#516070] max-w-sm mb-3">

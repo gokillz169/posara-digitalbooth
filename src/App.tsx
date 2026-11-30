@@ -29,7 +29,8 @@ import {
   subscribeAdminUpgradeRequestsSupabase,
   subscribePublicBoothConfigSupabase,
   subscribeUserPlanSupabase,
-  subscribeUserUpgradeRequestsSupabase
+  subscribeUserUpgradeRequestsSupabase,
+  verifyKioskPinServer
 } from './supabaseDb';
 import {
   BoothSettingsData,
@@ -39,8 +40,7 @@ import {
   getCleanVisitorUrl,
   isAdminEntryUrl,
   isAuthorizedAdminEmail,
-  isComplimentaryStudioEmail,
-  verifyKioskPin
+  isComplimentaryStudioEmail
 } from './utils/adminAccess';
 import {
   BillingCycle,
@@ -69,10 +69,12 @@ import {
   deleteGalleryStrip,
   loadGalleryStrips,
   persistNewGalleryStrip,
+  saveAllGalleryStrips,
   toggleStripFavorite
 } from './utils/galleryStorage';
 
 const LOCAL_PLAN_STORAGE_KEY = 'posara_free_plan_v1';
+const KIOSK_LOCK_STORAGE_KEY = 'posara_kiosk_locked_v1';
 
 function readStoredPlanState(): UserPlanState {
   try {
@@ -115,7 +117,44 @@ export default function App() {
   const [settings, setSettings] = useState<SessionSettings>(INITIAL_SESSION_SETTINGS);
   const [capturedFrames, setCapturedFrames] = useState<CapturedFrame[]>([]);
   const [retakeFrameIndex, setRetakeFrameIndex] = useState<number | null>(null);
-  const [kioskLocked, setKioskLocked] = useState<boolean>(false);
+  const [kioskLocked, setKioskLockedState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(KIOSK_LOCK_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [kioskDarkMode, setKioskDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('posara_kiosk_dark_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleKioskDarkMode = () => {
+    setKioskDarkMode((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem('posara_kiosk_dark_mode', next ? '1' : '0');
+      } catch {
+        // silent
+      }
+      return next;
+    });
+  };
+  const setKioskLocked = (locked: boolean) => {
+    setKioskLockedState(locked);
+    try {
+      if (locked) {
+        localStorage.setItem(KIOSK_LOCK_STORAGE_KEY, '1');
+      } else {
+        localStorage.removeItem(KIOSK_LOCK_STORAGE_KEY);
+      }
+    } catch {
+      // silent
+    }
+  };
   const [unlockModalOpen, setUnlockModalOpen] = useState<boolean>(false);
   const [unlockPinInput, setUnlockPinInput] = useState<string>('');
   const [unlockPinError, setUnlockPinError] = useState<string | null>(null);
@@ -298,6 +337,8 @@ export default function App() {
       setCapturedFrames([]);
       setLockModalOpen(false);
       setUnlockModalOpen(false);
+      setGalleryItems(INITIAL_GALLERY_STRIPS);
+      void saveAllGalleryStrips([]);
       setCurrentTab('beranda');
     };
 
@@ -509,8 +550,9 @@ export default function App() {
     }
   };
 
-  const handleUnlockKiosk = () => {
-    if (verifyKioskPin(unlockPinInput, boothSettings.kioskPin)) {
+  const handleUnlockKiosk = async () => {
+    const isValid = await verifyKioskPinServer(unlockPinInput);
+    if (isValid) {
       setKioskLocked(false);
       setUnlockModalOpen(false);
       setUnlockPinInput('');
@@ -603,7 +645,9 @@ export default function App() {
   const activeEventBranding = getActiveEventBranding(boothSettings);
 
   return (
-    <div className="min-h-screen bg-[#f9f9ff] text-[#111c2c] flex flex-col font-body selection:bg-[#d5e4f8] selection:text-[#001632]">
+    <div className={`app-surface min-h-screen flex flex-col font-body transition-colors ${
+      kioskDarkMode ? 'bg-[#0b1220] text-white' : 'bg-[#f9f9ff] text-[#111c2c]'
+    }`}>
       {/* Kiosk Mode Floating Indicator & Unlock Button */}
       {kioskLocked && (
         <div className="fixed top-3 right-3 z-50 flex items-center gap-2">
@@ -611,6 +655,15 @@ export default function App() {
             <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse"></span>
             <span>Mode Kiosk Terkunci</span>
           </div>
+          <button
+            type="button"
+            onClick={toggleKioskDarkMode}
+            className="w-8 h-8 rounded-full bg-white/90 text-[#142b4a] flex items-center justify-center shadow-md active:scale-90 transition-transform cursor-pointer"
+            title={kioskDarkMode ? 'Gunakan Mode Terang' : 'Gunakan Mode Gelap'}
+            aria-label={kioskDarkMode ? 'Gunakan Mode Terang' : 'Gunakan Mode Gelap'}
+          >
+            <span className="material-symbols-outlined text-[18px]">{kioskDarkMode ? 'light_mode' : 'dark_mode'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setUnlockModalOpen(true)}
@@ -639,7 +692,7 @@ export default function App() {
       )}
 
       {/* Main View Router */}
-      <main className={`flex-1 w-full flex flex-col ${kioskLocked ? 'pt-4' : 'pt-20'}`}>
+      <main className={`flex-1 w-full flex flex-col ${kioskLocked ? 'pt-4' : 'pt-20'} pb-[env(safe-area-inset-bottom)]`}>
         {currentTab === 'beranda' && (
           <HomeView
             planTier={effectivePlanState.plan}

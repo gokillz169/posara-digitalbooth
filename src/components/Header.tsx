@@ -77,8 +77,8 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="fixed top-0 w-full z-50 bg-[#ffffff]/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(20,43,74,0.06)] border-b border-[#e2e8f0]/60">
-      <div className="h-16 px-4 sm:px-6 max-w-4xl mx-auto flex items-center justify-between">
+    <header className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-xl shadow-[0_1px_12px_rgba(20,43,74,0.08)] border-b border-white/80 pt-[env(safe-area-inset-top)]">
+      <div className="h-16 px-4 sm:px-8 lg:px-10 max-w-[1440px] mx-auto flex items-center justify-between">
         {/* Brand Logo & Name (5 rapid taps opens hidden Owner Admin Gate) */}
         <button
           type="button"
@@ -86,9 +86,11 @@ export const Header: React.FC<HeaderProps> = ({
           className="flex items-center gap-2.5 active:scale-95 transition-transform text-left cursor-pointer shrink-0 whitespace-nowrap"
           aria-label="Kembali ke Beranda"
         >
-          <div className="w-9 h-9 rounded-xl bg-[#142b4a] text-white flex items-center justify-center shadow-sm">
-            <span className="material-symbols-outlined text-[20px]">photo_camera</span>
-          </div>
+          <img
+            src="/posara-logo.svg"
+            alt="POSARA"
+            className="w-9 h-9 object-contain rounded-xl"
+          />
           <div className="flex flex-col">
             <span className="font-headline font-extrabold text-[18px] tracking-tight text-[#001632] leading-none">
               POSARA
