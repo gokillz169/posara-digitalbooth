@@ -61,7 +61,9 @@ export async function uploadImageToSupabase(
   try {
     const { blob, mimeType } = dataUrlToBlob(dataUrl);
     const ext = mimeType.includes('png') ? 'png' : 'jpg';
-    const fileName = `${filePathPrefix}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    // SECURITY: Gunakan crypto.randomUUID() bukan Math.random() untuk nama file storage
+    const uniqueSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 8);
+    const fileName = `${filePathPrefix}/${Date.now()}_${uniqueSuffix}.${ext}`;
 
     const { error: uploadError } = await supabase.storage
       .from(SUPABASE_PHOTOS_BUCKET)

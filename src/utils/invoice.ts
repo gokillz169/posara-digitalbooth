@@ -34,12 +34,10 @@ export function generateOrderInvoiceNumber(
   const yy = String(date.getFullYear()).slice(-2);
   const mm = String(date.getMonth() + 1).padStart(2, '0');
   const dd = String(date.getDate()).padStart(2, '0');
-  const rand = Math.random()
-    .toString(36)
-    .replace(/[^a-z0-9]/gi, '')
-    .toUpperCase()
-    .slice(0, 4)
-    .padEnd(4, '7');
+  // SECURITY: Gunakan CSPRNG bukan Math.random() untuk nonce invoice
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  const rand = arr[0].toString(36).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4).padEnd(4, '7');
   return `INV-${code}-${yy}${mm}${dd}-${rand}`;
 }
 

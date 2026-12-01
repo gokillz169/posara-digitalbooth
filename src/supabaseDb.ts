@@ -1,21 +1,23 @@
 import { supabase } from './supabase';
 import type { BoothSettingsData, PublicBoothConfigData } from './utils/adminAccess';
 import {
-  DEFAULT_KIOSK_PIN,
   INITIAL_BOOTH_SETTINGS,
   INITIAL_PUBLIC_BOOTH_CONFIG,
   OWNER_EMAIL,
   isAuthorizedAdminEmail,
   isComplimentaryStudioEmail,
   normalizeQrisMerchantString,
-  normalizeWatermarkText
+  normalizeWatermarkText,
+  isValidKioskPin
 } from './utils/adminAccess';
 import type { BillingCycle, PlanTier, UserPlanState } from './utils/subscription';
 import {
   FREE_MONTHLY_CREDITS,
+  UNLIMITED_CREDITS_SENTINEL,
   createInitialFreePlanState,
   createPlanStateForTier,
   getCurrentCycleKey,
+  getPlanPriceInfo,
   normalizeMonthlyPlanState
 } from './utils/subscription';
 import { deriveFallbackInvoiceNumber, generateOrderInvoiceNumber } from './utils/invoice';
@@ -59,7 +61,7 @@ export function mapSupabaseUser(rawUser: any): AppUser | null {
       rawUser.email?.split('@')[0] ||
       'Pengguna POSARA',
     photoURL: rawUser.user_metadata?.avatar_url || null,
-    emailVerified: Boolean(rawUser.email_confirmed_at || rawUser.email)
+    emailVerified: Boolean(rawUser.email_confirmed_at)
   };
 }
 
@@ -137,7 +139,7 @@ export async function loadBoothSettingsSupabase(): Promise<{ settings: BoothSett
   try {
     const { data, error } = await supabase
       .from('booth_settings')
-      .select('*')
+      .select('auto_reset_enabled, custom_watermark_enabled, watermark_text, qris_merchant_string')
       .eq('id', 'main')
       .maybeSingle();
 
@@ -151,7 +153,8 @@ export async function loadBoothSettingsSupabase(): Promise<{ settings: BoothSett
         autoResetEnabled: Boolean(data.auto_reset_enabled),
         customWatermarkEnabled: Boolean(data.custom_watermark_enabled),
         watermarkText: normalizeWatermarkText(data.watermark_text || ''),
-        kioskPin: data.kiosk_pin || DEFAULT_KIOSK_PIN,
+        // PIN never leaves server/database boundary.
+        kioskPin: '',
         qrisMerchantString: normalizeQrisMerchantString(data.qris_merchant_string || '')
       }
     };
@@ -167,17 +170,46 @@ export async function saveBoothSettingsSupabase(settings: BoothSettingsData): Pr
   const safeWatermark = normalizeWatermarkText(settings.watermarkText || '');
   const safeQris = normalizeQrisMerchantString(settings.qrisMerchantString || '');
 
-  const { error } = await supabase.from('booth_settings').upsert({
+  const payload: Record<string, unknown> = {
     id: 'main',
     auto_reset_enabled: Boolean(settings.autoResetEnabled),
     custom_watermark_enabled: Boolean(settings.customWatermarkEnabled),
     watermark_text: safeWatermark,
-    kiosk_pin: settings.kioskPin.trim() || DEFAULT_KIOSK_PIN,
     qris_merchant_string: safeQris,
     updated_at: new Date().toISOString()
-  });
+  };
+  if (isValidKioskPin(settings.kioskPin)) {
+    payload.kiosk_pin = settings.kioskPin.trim();
+  }
+  const { error } = await supabase.from('booth_settings').upsert(payload, { onConflict: 'id' });
 
   if (error) throw error;
+}
+
+export async function verifyKioskPinServer(inputPin: string): Promise<boolean> {
+  const cleanPin = inputPin.trim();
+  if (!/^[0-9]{4,6}$/.test(cleanPin)) {
+    return false;
+  }
+
+  try {
+    const res = await fetch('/api/kiosk/verify-pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: cleanPin })
+    });
+    if (res.status !== 503) {
+      const data = (await res.json()) as { valid?: boolean };
+      return Boolean(res.ok && data.valid);
+    }
+  } catch {
+    // Fallback to Supabase RPC if backend endpoint unavailable
+  }
+
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc('verify_kiosk_pin_rpc', { input_pin: cleanPin });
+  if (error) return false;
+  return Boolean(data);
 }
 
 export function subscribePublicBoothConfigSupabase(
@@ -186,15 +218,22 @@ export function subscribePublicBoothConfigSupabase(
   const client = supabase;
   if (!client) return () => {};
 
-  // Initial fetch
-  void loadBoothSettingsSupabase().then((res) => {
-    onUpdate({
-      autoResetEnabled: res.settings.autoResetEnabled,
-      customWatermarkEnabled: res.settings.customWatermarkEnabled,
-      watermarkText: res.settings.watermarkText,
-      qrisMerchantString: res.settings.qrisMerchantString || ''
+  // Initial fetch from public view (never exposes kiosk_pin or owner_email)
+  void client
+    .from('public_booth_config')
+    .select('auto_reset_enabled, custom_watermark_enabled, watermark_text, qris_merchant_string')
+    .eq('id', 'main')
+    .maybeSingle()
+    .then(({ data }) => {
+      if (data) {
+        onUpdate({
+          autoResetEnabled: Boolean(data.auto_reset_enabled),
+          customWatermarkEnabled: Boolean(data.custom_watermark_enabled),
+          watermarkText: normalizeWatermarkText(data.watermark_text || ''),
+          qrisMerchantString: normalizeQrisMerchantString(data.qris_merchant_string || '')
+        });
+      }
     });
-  });
 
   // Realtime subscription
   const channel = client
@@ -372,14 +411,19 @@ export async function submitUpgradeRequestSupabase(payload: {
     .toUpperCase();
   const safeInvoiceNumber = rawInv.length >= 6 ? rawInv : deriveFallbackInvoiceNumber(payload.referenceCode, requestId);
 
+  const authoritativePrice = getPlanPriceInfo(
+    payload.requestedPlan,
+    payload.billingCycle === 'yearly' ? 'yearly' : 'monthly'
+  );
+
   const row = {
     request_id: requestId,
     uid: payload.uid,
     email: payload.email,
     display_name: payload.displayName || 'Pengguna POSARA',
     requested_plan: payload.requestedPlan,
-    billing_cycle: payload.billingCycle,
-    amount_idr: Math.round(payload.amountIdr),
+    billing_cycle: authoritativePrice.billingCycle,
+    amount_idr: authoritativePrice.amountIdr,
     reference_code: payload.referenceCode,
     invoice_number: safeInvoiceNumber,
     payment_note: payload.paymentNote,
@@ -483,16 +527,32 @@ export async function reviewUpgradeRequestSupabase(
     })
     .eq('request_id', request.requestId);
 
-  // 2. If approved, upgrade user's plan immediately
+  // 2. If approved, upgrade user's plan immediately while preserving remaining credits
   if (decision === 'approved') {
     const nextPlan = createPlanStateForTier(request.requestedPlan, getCurrentCycleKey());
+    const { data: existingPlan } = await supabase
+      .from('user_plans')
+      .select('credits_remaining')
+      .eq('id', request.uid)
+      .maybeSingle();
+
+    const prevRemaining =
+      typeof existingPlan?.credits_remaining === 'number' ? existingPlan.credits_remaining : 0;
+    const isUnlimited = nextPlan.plan === 'studio';
+    const nextRemaining = isUnlimited
+      ? UNLIMITED_CREDITS_SENTINEL
+      : Math.max(nextPlan.creditsTotal, prevRemaining + nextPlan.creditsTotal);
+    const nextTotal = isUnlimited
+      ? UNLIMITED_CREDITS_SENTINEL
+      : Math.max(nextPlan.creditsTotal, nextRemaining);
+
     await supabase.from('user_plans').upsert({
       id: request.uid,
       user_id: request.uid,
       email: request.email,
       plan: nextPlan.plan,
-      credits_total: nextPlan.creditsTotal,
-      credits_remaining: nextPlan.creditsRemaining,
+      credits_total: nextTotal,
+      credits_remaining: nextRemaining,
       cycle_key: nextPlan.cycleKey,
       updated_at: new Date().toISOString()
     });

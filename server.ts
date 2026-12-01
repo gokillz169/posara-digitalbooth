@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import 'dotenv/config';
 import compression from 'compression';
 import express from 'express';
@@ -15,16 +16,15 @@ import {
 } from './src/utils/qris.ts';
 import {
   SlidingWindowRateLimiter,
-  TtlLruCache,
-  extractClientIp
+  TtlLruCache
 } from './src/utils/rateLimit.ts';
 import {
+  calculateFulfillmentQuota,
   createMidtransSnapTransaction,
   verifyMidtransSignature,
 } from './src/utils/midtrans.ts';
 import { createClient } from '@supabase/supabase-js';
 import { generateOrderInvoiceNumber } from './src/utils/invoice.ts';
-import { createPlanStateForTier } from './src/utils/subscription.ts';
 
 const supabaseAdmin = process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.SUPABASE_PROJECT_URL
   ? createClient(process.env.SUPABASE_PROJECT_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { autoRefreshToken: false, persistSession: false } })
@@ -53,7 +53,16 @@ async function fulfillMidtransPayment(body: Record<string, unknown>): Promise<bo
   const { data: request } = await supabaseAdmin.from('upgrade_requests').select('*').eq('request_id', orderId).maybeSingle();
   if (!request || request.status === 'paid') return true;
   if (Number(body.gross_amount) !== Number(request.amount_idr)) return false;
-  const nextPlan = createPlanStateForTier(request.requested_plan, getCurrentCycleKey());
+  const { data: existingPlan } = await supabaseAdmin
+    .from('user_plans')
+    .select('credits_remaining')
+    .eq('id', request.uid)
+    .maybeSingle();
+  const nextQuota = calculateFulfillmentQuota(
+    request.requested_plan,
+    typeof existingPlan?.credits_remaining === 'number' ? existingPlan.credits_remaining : 0
+  );
+  const currentCycle = getCurrentCycleKey();
   const { error } = await supabaseAdmin.from('upgrade_requests').update({
     status: 'paid',
     payment_method: 'midtrans',
@@ -63,7 +72,16 @@ async function fulfillMidtransPayment(body: Record<string, unknown>): Promise<bo
     updated_at: new Date().toISOString()
   }).eq('request_id', orderId).eq('status', 'pending');
   if (error) return false;
-  const { error: planError } = await supabaseAdmin.from('user_plans').upsert({ id: request.uid, user_id: request.uid, email: request.email, plan: nextPlan.plan, credits_total: nextPlan.creditsTotal, credits_remaining: nextPlan.creditsRemaining, cycle_key: nextPlan.cycleKey, updated_at: new Date().toISOString() });
+  const { error: planError } = await supabaseAdmin.from('user_plans').upsert({
+    id: request.uid,
+    user_id: request.uid,
+    email: request.email,
+    plan: nextQuota.plan,
+    credits_total: nextQuota.creditsTotal,
+    credits_remaining: nextQuota.creditsRemaining,
+    cycle_key: currentCycle,
+    updated_at: new Date().toISOString()
+  });
   if (planError) {
     // Allow Midtrans retry to finish fulfillment when Supabase plan write fails.
     await supabaseAdmin.from('upgrade_requests').update({ status: 'pending', updated_at: new Date().toISOString() }).eq('request_id', orderId).eq('status', 'paid');
@@ -92,6 +110,16 @@ const qrisValidateLimiter = new SlidingWindowRateLimiter({
   maxRequests: 30,
   windowMs: 60_000,
   maxEntries: 5000
+});
+const midtransCreateLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 10,
+  windowMs: 60_000,
+  maxEntries: 5000
+});
+const kioskPinLimiter = new SlidingWindowRateLimiter({
+  maxRequests: 8,
+  windowMs: 15 * 60_000,
+  maxEntries: 2000
 });
 const qrCodeCache = new TtlLruCache<{
   dynamicPayload: string;
@@ -142,7 +170,9 @@ function getSerializedPlansPayload(): string {
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Trust forwarded headers only when explicitly enabled by deployment configuration.
+  // Never let arbitrary clients rotate their apparent IP to bypass rate limits.
+  app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
   app.use(compression());
 
   // Security headers (preserve iFrame embeddability inside studio preview)
@@ -150,15 +180,23 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
+    if (isProduction) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    const scriptSrc = isProduction
+      ? "script-src 'self' https://app.midtrans.com https://app.sandbox.midtrans.com; "
+      : "script-src 'self' 'unsafe-inline' https://app.midtrans.com https://app.sandbox.midtrans.com; ";
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; " +
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://*.firebaseapp.com; " +
+      scriptSrc +
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
       "font-src 'self' https://fonts.gstatic.com; " +
       "img-src 'self' data: blob: https: *.supabase.co *.googleusercontent.com; " +
-      "connect-src 'self' ws: wss: https://*.supabase.co https://*.googleapis.com https://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; " +
-      "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com; " +
+      "connect-src 'self' ws: wss: https://*.supabase.co https://app.midtrans.com https://app.sandbox.midtrans.com https://api.midtrans.com https://api.sandbox.midtrans.com; " +
+      "frame-src 'self' https://accounts.google.com https://app.midtrans.com https://app.sandbox.midtrans.com; " +
+      "object-src 'none'; " +
+      "base-uri 'self'; " +
       "media-src 'self' blob:; " +
       "worker-src 'self' blob:;"
     );
@@ -168,7 +206,7 @@ async function startServer() {
   // Strict tight payload cap (16kb) + rate limit across all /api routes to block DoS / billing spikes
   app.use('/api', express.json({ limit: '16kb' }), (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
-    const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.socket.remoteAddress);
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const verdict = apiGlobalLimiter.consume(clientIp);
     if (!verdict.allowed) {
       res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
@@ -200,7 +238,58 @@ async function startServer() {
     res.status(ok ? 200 : 400).json({ ok });
   });
 
+  app.post('/api/kiosk/verify-pin', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const verdict = kioskPinLimiter.consume(clientIp);
+    if (!verdict.allowed) {
+      res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
+      res.status(429).json({
+        valid: false,
+        error: `Terlalu banyak percobaan PIN. Coba lagi dalam ${verdict.retryAfterSeconds} detik.`
+      });
+      return;
+    }
+
+    const inputPin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+    if (!/^[0-9]{4,6}$/.test(inputPin)) {
+      res.status(400).json({ valid: false, error: 'Format PIN tidak valid.' });
+      return;
+    }
+
+    if (!supabaseAdmin) {
+      res.status(503).json({ valid: false, error: 'Verifikasi PIN server belum dikonfigurasi.' });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('booth_settings')
+      .select('kiosk_pin')
+      .eq('id', 'main')
+      .maybeSingle();
+
+    if (error || typeof data?.kiosk_pin !== 'string' || !/^[0-9]{4,6}$/.test(data.kiosk_pin)) {
+      res.status(503).json({ valid: false, error: 'PIN Kiosk belum dikonfigurasi secara aman.' });
+      return;
+    }
+
+    const expectedPin = String(data.kiosk_pin).trim();
+    const a = Buffer.from(inputPin, 'utf8');
+    const b = Buffer.from(expectedPin, 'utf8');
+    const valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+    res.status(valid ? 200 : 403).json({ valid });
+  });
+
   app.post('/api/midtrans/create', async (req, res) => {
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+    const verdict = midtransCreateLimiter.consume(clientIp);
+    if (!verdict.allowed) {
+      res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
+      res.status(429).json({
+        error: `Terlalu banyak permintaan transaksi. Tunggu ${verdict.retryAfterSeconds} detik.`
+      });
+      return;
+    }
+
     const user = await getAuthenticatedCustomer(req);
     if (!user || !user.email) {
       res.status(401).json({ error: 'Login diperlukan sebelum pembayaran.' });
@@ -240,8 +329,9 @@ async function startServer() {
       const transaction = await createMidtransSnapTransaction({ orderId, grossAmount: price.amountIdr, planTier: tier, billingCycle: price.billingCycle, customerName: request.display_name, customerEmail: user.email, appBaseUrl: process.env.APP_URL });
       res.json({ ...transaction, orderId });
     } catch (error) {
+      console.error('Midtrans /api/midtrans/create failed:', error);
       await supabaseAdmin.from('upgrade_requests').delete().eq('request_id', orderId);
-      res.status(502).json({ error: error instanceof Error ? error.message : 'Midtrans tidak tersedia.' });
+      res.status(502).json({ error: 'Layanan pembayaran Midtrans sedang tidak tersedia. Silakan coba beberapa saat lagi.' });
     }
   });
 
@@ -251,7 +341,7 @@ async function startServer() {
   });
 
   app.post('/api/qris/validate', (req, res) => {
-    const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.socket.remoteAddress);
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const verdict = qrisValidateLimiter.consume(clientIp);
     if (!verdict.allowed) {
       res.setHeader('Retry-After', String(verdict.retryAfterSeconds));
@@ -272,7 +362,7 @@ async function startServer() {
   });
 
   app.post('/api/qris/generate', async (req, res) => {
-    const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.socket.remoteAddress);
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const verdict = qrisGenerateLimiter.consume(clientIp);
     if (!verdict.allowed) {
       res.setHeader('Retry-After', String(verdict.retryAfterSeconds));

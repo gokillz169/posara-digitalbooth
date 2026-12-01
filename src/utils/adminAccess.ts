@@ -5,7 +5,7 @@ export const COMPLIMENTARY_STUDIO_EMAILS = [
   OWNER_EMAIL,
   'fitriyaninovitasari8@gmail.com'
 ] as const;
-export const DEFAULT_KIOSK_PIN = '2025';
+export const DEFAULT_KIOSK_PIN = '';
 export const MAX_WATERMARK_LENGTH = 80;
 
 export const MAX_QRIS_STRING_LENGTH = 512;

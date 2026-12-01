@@ -17,9 +17,12 @@ export function formatPhotoboothTimestamp(date: Date = new Date()): string {
  * Generate a unique session code, e.g. "PS-8842X"
  */
 export function generateSessionCode(prefix = 'PS'): string {
-  const num = Math.floor(1000 + Math.random() * 9000);
+  // SECURITY: Gunakan CSPRNG untuk session code (bukan Math.random yang predictable)
+  const arr = new Uint32Array(2);
+  crypto.getRandomValues(arr);
+  const num = 1000 + (arr[0] % 9000);
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const char = chars[Math.floor(Math.random() * chars.length)];
+  const char = chars[arr[1] % chars.length];
   return `${prefix}-${num}${char}`;
 }
 

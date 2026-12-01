@@ -150,9 +150,16 @@ export function verifyMidtransSignature(body: {
   }
 
   const raw = `${body.order_id}${body.status_code}${body.gross_amount}${config.serverKey}`;
-  const computedHash = crypto.createHash('sha512').update(raw).digest('hex');
+  const computedHash = crypto.createHash('sha512').update(raw).digest('hex').toLowerCase();
+  const providedHash = String(body.signature_key).trim().toLowerCase();
 
-  return computedHash.toLowerCase() === body.signature_key.toLowerCase();
+  const computedBuf = Buffer.from(computedHash, 'utf8');
+  const providedBuf = Buffer.from(providedHash, 'utf8');
+  if (computedBuf.length !== providedBuf.length) {
+    return false;
+  }
+
+  return crypto.timingSafeEqual(computedBuf, providedBuf);
 }
 
 /**

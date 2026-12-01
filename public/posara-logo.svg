@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <!-- Navy Background P Shape -->
+  <path fill="#142B4A" d="M280 200c-44 0-80 36-80 80v464c0 44 36 80 80 80h120V624c110 0 200-90 200-200s-90-200-200-200H280Zm0 80h120c66 0 120 54 120 120s-54 120-120 120H280V280Z"/>
+  
+  <!-- Photo Frame inside P -->
+  <rect x="420" y="300" width="180" height="200" rx="20" fill="white" transform="rotate(-5 510 400)"/>
+  
+  <!-- Person Icon inside Photo -->
+  <g transform="translate(460 340) scale(0.4) rotate(-5 50 50)">
+    <circle cx="100" cy="80" r="40" fill="#142B4A"/>
+    <path d="M20 180c0-44 36-80 80-80s80 36 80 80H20Z" fill="#142B4A"/>
+  </g>
+
+  <!-- Sparkle / Star -->
+  <path fill="#142B4A" d="M720 180c2 24 12 34 36 36-24 2-34 12-36 36-2-24-12-34-36-36 24-2 34-12 36-36Z"/>
+</svg>

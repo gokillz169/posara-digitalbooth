@@ -2,6 +2,48 @@ import JSZip from 'jszip';
 import { CapturedFrame, FilterType, TemplateType } from '../types/photobooth';
 import { getCssFilterString } from './photobooth';
 
+export async function renderAnimatedWebM(
+  frames: CapturedFrame[],
+  durationMs = 3200
+): Promise<Blob> {
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Browser tidak mendukung ekspor video WebM.');
+  }
+  if (frames.length === 0) {
+    throw new Error('Belum ada frame untuk diekspor.');
+  }
+
+  const images = await Promise.all(frames.map((frame) => loadImage(frame.dataUrl)));
+  const width = Math.max(...images.map((image) => image.naturalWidth || image.width));
+  const height = Math.max(...images.map((image) => image.naturalHeight || image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas tidak tersedia.');
+
+  const stream = canvas.captureStream(30);
+  const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+  const chunks: Blob[] = [];
+  const result = new Promise<Blob>((resolve, reject) => {
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    recorder.onerror = () => reject(new Error('Gagal merekam video WebM.'));
+    recorder.onstop = () => resolve(new Blob(chunks, { type: 'video/webm' }));
+  });
+
+  recorder.start();
+  const frameDuration = Math.max(250, durationMs / images.length);
+  for (const image of images) {
+    context.clearRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, frameDuration));
+  }
+  recorder.stop();
+  return result;
+}
+
 export interface RenderStripOptions {
   frames: CapturedFrame[];
   templateType: TemplateType;

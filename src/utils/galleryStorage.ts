@@ -1,5 +1,5 @@
 import type { GalleryStrip } from '../types/photobooth';
-import { backupStripToSupabase } from '../supabase';
+import { backupStripToSupabase, supabase, SUPABASE_PHOTOS_BUCKET } from '../supabase';
 
 const DB_NAME = 'posara_photobooth_db';
 const DB_VERSION = 1;
@@ -96,37 +96,60 @@ export async function saveAllGalleryStrips(strips: GalleryStrip[]): Promise<void
 }
 
 /**
- * Saves a new strip to gallery with automatic Supabase Cloud Backup & IndexedDB persistence.
+ * Saves a new strip to gallery with optional Supabase Cloud Backup (opt-in) & IndexedDB persistence.
+ * Cloud backup is ONLY performed when `enableCloudBackup` is explicitly true (e.g. user is logged in
+ * or has clicked the QR Share button), to prevent silent upload of visitor photos without consent.
  */
 export async function persistNewGalleryStrip(
   strip: GalleryStrip,
   currentStrips: GalleryStrip[],
-  onCloudBackedUp?: (updatedStrip: GalleryStrip) => void
+  onCloudBackedUp?: (updatedStrip: GalleryStrip) => void,
+  enableCloudBackup: boolean = false
 ): Promise<GalleryStrip[]> {
   const nextList = [strip, ...currentStrips.filter((s) => s.id !== strip.id)];
 
   // 1. Immediately persist to high-capacity IndexedDB
   await saveAllGalleryStrips(nextList);
 
-  // 2. Asynchronously upload images to Supabase Storage in background
-  void backupStripToSupabase(strip).then(async (backedUpStrip) => {
-    if (backedUpStrip !== strip) {
-      const updatedList = nextList.map((s) => (s.id === strip.id ? backedUpStrip : s));
-      await saveAllGalleryStrips(updatedList);
-      onCloudBackedUp?.(backedUpStrip);
-    }
-  });
+  // 2. Asynchronously upload images to Supabase Storage ONLY when explicitly opted-in
+  if (enableCloudBackup) {
+    void backupStripToSupabase(strip).then(async (backedUpStrip) => {
+      if (backedUpStrip !== strip) {
+        const updatedList = nextList.map((s) => (s.id === strip.id ? backedUpStrip : s));
+        await saveAllGalleryStrips(updatedList);
+        onCloudBackedUp?.(backedUpStrip);
+      }
+    });
+  }
 
   return nextList;
 }
 
 /**
- * Deletes a strip from IndexedDB
+ * Deletes a strip from IndexedDB AND removes its cloud files from Supabase Storage if backed up.
  */
 export async function deleteGalleryStrip(
   stripId: string,
   currentStrips: GalleryStrip[]
 ): Promise<GalleryStrip[]> {
+  // 1. Remove cloud-backed files first (best-effort, non-blocking)
+  const stripToDelete = currentStrips.find((s) => s.id === stripId);
+  if (stripToDelete && supabase && SUPABASE_PHOTOS_BUCKET) {
+    const cloudPaths = stripToDelete.frames
+      .map((f) => f.dataUrl)
+      .filter((url) => typeof url === 'string' && url.startsWith('https://') && url.includes('.supabase.co'))
+      .map((url) => {
+        // Extract path after bucket name in storage URL
+        const match = url.match(/\/object\/(?:public\/)?[^/]+\/(.+)$/);
+        return match ? match[1] : '';
+      })
+      .filter(Boolean);
+    if (cloudPaths.length > 0) {
+      void supabase.storage.from(SUPABASE_PHOTOS_BUCKET).remove(cloudPaths);
+    }
+  }
+
+  // 2. Remove from local IndexedDB
   const nextList = currentStrips.filter((s) => s.id !== stripId);
   await saveAllGalleryStrips(nextList);
   return nextList;

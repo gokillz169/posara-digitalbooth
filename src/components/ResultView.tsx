@@ -18,7 +18,7 @@ import {
   PHOTO_TEMPLATES,
   STICKER_LIBRARY
 } from '../data/mockData';
-import { downloadFile, downloadFramesZip, renderPhotoStripCanvas } from '../utils/canvasRenderer';
+import { downloadFile, downloadFramesZip, renderAnimatedWebM, renderPhotoStripCanvas } from '../utils/canvasRenderer';
 import { getCssFilterString, resolveStripIsDarkBg } from '../utils/photobooth';
 import { RetakeModal } from './RetakeModal';
 import { ShareModal } from './ShareModal';
@@ -425,6 +425,21 @@ export const ResultView: React.FC<ResultViewProps> = ({
     try {
       await downloadFramesZip(displayFrames, 'posara_session');
       triggerConfettiSafely({ particleCount: 50, spread: 50, origin: { y: 0.8 } });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Export captured frames as a short animated WebM video.
+  const handleDownloadVideo = async () => {
+    setIsExporting(true);
+    setExportError(null);
+    try {
+      const blob = await renderAnimatedWebM(displayFrames);
+      downloadFile(blob, `POSARA_moment_${Date.now()}.webm`);
+      triggerConfettiSafely({ particleCount: 45, spread: 50, origin: { y: 0.8 } });
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Gagal membuat video WebM.');
     } finally {
       setIsExporting(false);
     }
@@ -1282,7 +1297,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </button>
 
         {/* Secondary Actions Row */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           {/* Save to Gallery */}
           <button
             type="button"
@@ -1314,6 +1329,18 @@ export const ResultView: React.FC<ResultViewProps> = ({
               {planMeta.allowZipExport ? 'folder_zip' : 'lock'}
             </span>
             <span className="truncate">Foto ZIP</span>
+          </button>
+
+          {/* Animated WebM Video */}
+          <button
+            type="button"
+            onClick={handleDownloadVideo}
+            disabled={isExporting}
+            className="py-3 px-2 rounded-xl bg-white text-[#142b4a] border border-[#e2e8f0] font-bold text-[12px] flex items-center justify-center gap-1 shadow-xs hover:bg-[#f0f3ff] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+            title="Unduh animasi WebM dari frame foto"
+          >
+            <span className="material-symbols-outlined text-[17px]">movie</span>
+            <span className="truncate">Video</span>
           </button>
 
           {/* Share CTA */}

@@ -34,7 +34,6 @@ import {
 } from './supabaseDb';
 import {
   BoothSettingsData,
-  DEFAULT_KIOSK_PIN,
   INITIAL_BOOTH_SETTINGS,
   getActiveEventBranding,
   getCleanVisitorUrl,
@@ -531,7 +530,7 @@ export default function App() {
     await signOutSupabase();
     setBoothSettings((prev) => ({
       ...prev,
-      kioskPin: DEFAULT_KIOSK_PIN
+      kioskPin: ''
     }));
     handleSetPreviewPlanOverride(null);
     handleExitAdminToVisitor();
@@ -614,7 +613,7 @@ export default function App() {
     setAdminUpgradeRequests([]);
     setBoothSettings((prev) => ({
       ...prev,
-      kioskPin: DEFAULT_KIOSK_PIN
+      kioskPin: ''
     }));
     setUserPlan(readStoredPlanState());
   };

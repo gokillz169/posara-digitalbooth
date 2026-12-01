@@ -202,7 +202,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           'Catatan QRIS kustom dikosongkan. Checkout tetap memakai QRIS resmi bawaan POSARA.'
         );
       } catch {
-        showAdminToast('Gagal menyimpan pengaturan QRIS ke Firestore.');
+        showAdminToast('Gagal menyimpan pengaturan QRIS ke Supabase.');
       }
       return;
     }
@@ -884,7 +884,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#516070]">Proteksi Server:</span>
                 <span className="font-semibold text-emerald-800">
-                  Rate-Limit API · Cooldown Firestore 60 dtk · Anti-Swap
+                  Rate-Limit API · Cooldown Supabase 60 dtk · Anti-Swap
                 </span>
               </div>
             </div>

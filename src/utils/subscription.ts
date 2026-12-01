@@ -235,6 +235,9 @@ export function generateUpgradeReferenceCode(
   const prefix = tier === 'weekend' ? 'WKD' : tier === 'studio' ? 'STD' : 'CRT';
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
-  const suffix = Math.random().toString(36).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4).padEnd(4, 'X');
+  // SECURITY: Gunakan CSPRNG bukan Math.random() untuk reference code suffix
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  const suffix = arr[0].toString(36).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 4).padEnd(4, 'X');
   return `PSR-${prefix}-${month}${day}-${suffix}`;
 }

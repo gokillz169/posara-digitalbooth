@@ -3,6 +3,7 @@ import { CapturedFrame, SessionSettings, ViewTab } from '../types/photobooth';
 import { FILTER_OPTIONS, PHOTO_TEMPLATES, SAMPLE_CANDID_PHOTOS } from '../data/mockData';
 import { getCssFilterString } from '../utils/photobooth';
 import { PlanTier, getPlanMeta, isFilterLocked } from '../utils/subscription';
+import { playShutterSound } from '../utils/shutterSound';
 
 interface CameraViewProps {
   settings: SessionSettings;
@@ -196,6 +197,7 @@ export const CameraView: React.FC<CameraViewProps> = ({
   // Take single photo (from video canvas or fallback photo)
   const capturePhoto = useCallback((): string => {
     triggerFlash();
+    playShutterSound();
 
     if (!isVirtualMode && videoRef.current && hasCameraPermission && isVideoReady) {
       const video = videoRef.current;
