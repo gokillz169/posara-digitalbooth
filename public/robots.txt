@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://posara-photobooth.vercel.app/sitemap.xml
+Sitemap: https://posara-digitalbooth.vercel.app/sitemap.xml
